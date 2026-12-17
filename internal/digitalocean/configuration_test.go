@@ -2,6 +2,7 @@ package digitalocean
 
 import (
 	"os"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -154,6 +155,89 @@ func TestNewConfigFromEnv_HTTPRetrySettings(t *testing.T) {
 	}
 	if cfg.HTTPRetryWaitMax != 60*time.Second {
 		t.Errorf("expected HTTPRetryWaitMax=60s, got %s", cfg.HTTPRetryWaitMax)
+	}
+}
+
+func TestNewConfigFromEnv_ParsesOptionalValues(t *testing.T) {
+	const overflow = "99999999999999999999"
+
+	tests := []struct {
+		name  string
+		key   string
+		value string
+		field func(*Config) any
+		want  any
+	}{
+		{"domain filter drops empty parts", "DO_DOMAIN_FILTER", "a.com,,b.com", func(c *Config) any { return c.DomainFilter }, []string{"a.com", "b.com"}},
+		{"dry run rejects other words", "DO_DRY_RUN", "yes", func(c *Config) any { return c.DryRun }, false},
+		{"page size of one", "DO_API_PAGE_SIZE", "1", func(c *Config) any { return c.APIPageSize }, 1},
+		{"page size of zero keeps default", "DO_API_PAGE_SIZE", "0", func(c *Config) any { return c.APIPageSize }, 200},
+		{"negative page size keeps default", "DO_API_PAGE_SIZE", "-5", func(c *Config) any { return c.APIPageSize }, 200},
+		{"overflowing page size keeps default", "DO_API_PAGE_SIZE", overflow, func(c *Config) any { return c.APIPageSize }, 200},
+		{"retry max of zero", "DO_HTTP_RETRY_MAX", "0", func(c *Config) any { return c.HTTPRetryMax }, 0},
+		{"negative retry max keeps default", "DO_HTTP_RETRY_MAX", "-1", func(c *Config) any { return c.HTTPRetryMax }, 3},
+		{"invalid retry max keeps default", "DO_HTTP_RETRY_MAX", "abc", func(c *Config) any { return c.HTTPRetryMax }, 3},
+		{"retry wait min of one nanosecond", "DO_HTTP_RETRY_WAIT_MIN", "1ns", func(c *Config) any { return c.HTTPRetryWaitMin }, time.Nanosecond},
+		{"zero retry wait min keeps default", "DO_HTTP_RETRY_WAIT_MIN", "0s", func(c *Config) any { return c.HTTPRetryWaitMin }, time.Second},
+		{"negative retry wait min keeps default", "DO_HTTP_RETRY_WAIT_MIN", "-1s", func(c *Config) any { return c.HTTPRetryWaitMin }, time.Second},
+		{"retry wait max of one nanosecond", "DO_HTTP_RETRY_WAIT_MAX", "1ns", func(c *Config) any { return c.HTTPRetryWaitMax }, time.Nanosecond},
+		{"zero retry wait max keeps default", "DO_HTTP_RETRY_WAIT_MAX", "0s", func(c *Config) any { return c.HTTPRetryWaitMax }, 30 * time.Second},
+		{"negative retry wait max keeps default", "DO_HTTP_RETRY_WAIT_MAX", "-1s", func(c *Config) any { return c.HTTPRetryWaitMax }, 30 * time.Second},
+		{"workers", "DO_WORKERS", "5", func(c *Config) any { return c.Workers }, 5},
+		{"one worker", "DO_WORKERS", "1", func(c *Config) any { return c.Workers }, 1},
+		{"zero workers keeps default", "DO_WORKERS", "0", func(c *Config) any { return c.Workers }, 10},
+		{"negative workers keeps default", "DO_WORKERS", "-2", func(c *Config) any { return c.Workers }, 10},
+		{"invalid workers keeps default", "DO_WORKERS", "abc", func(c *Config) any { return c.Workers }, 10},
+		{"overflowing workers keeps default", "DO_WORKERS", overflow, func(c *Config) any { return c.Workers }, 10},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, key := range []string{"DO_DOMAIN_FILTER", "DO_DRY_RUN", "DO_API_PAGE_SIZE", "DO_HTTP_RETRY_MAX", "DO_HTTP_RETRY_WAIT_MIN", "DO_HTTP_RETRY_WAIT_MAX", "DO_WORKERS"} {
+				t.Setenv(key, "")
+			}
+			t.Setenv("DO_TOKEN", "test-token")
+			t.Setenv(tt.key, tt.value)
+
+			cfg, err := NewConfigFromEnv()
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			if got := tt.field(cfg); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("%s=%q: got %v, want %v", tt.key, tt.value, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSplitAndTrim_EdgeCases(t *testing.T) {
+	tests := []struct {
+		name     string
+		input    string
+		sep      string
+		expected []string
+	}{
+		{"leading separator", ",a,b", ",", []string{"a", "b"}},
+		{"trailing separator", "a,b,", ",", []string{"a", "b"}},
+		{"empty part", "a,,b", ",", []string{"a", "b"}},
+		{"blank part", "a,  ,b", ",", []string{"a", "b"}},
+		{"space inside a part", "foo bar,baz", ",", []string{"foo bar", "baz"}},
+		{"trailing tab", "a\t,b", ",", []string{"a", "b"}},
+		{"newlines are not trimmed", "\na\n", ",", []string{"\na\n"}},
+		{"control characters are not trimmed", "\ba\b", ",", []string{"\ba\b"}},
+		{"two character separator", "a::b", "::", []string{"a", "b"}},
+		{"shorter than the separator twice", "ab", "::", []string{"ab"}},
+		{"separator followed by its first character", "a:::b", "::", []string{"a", ":b"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result := splitAndTrim(tt.input, tt.sep)
+			if !reflect.DeepEqual(result, tt.expected) {
+				t.Errorf("splitAndTrim(%q, %q) = %q, want %q", tt.input, tt.sep, result, tt.expected)
+			}
+		})
 	}
 }
 

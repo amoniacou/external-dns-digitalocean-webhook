@@ -61,6 +61,15 @@ func TestMetricsRoundTripper(t *testing.T) {
 			wantRateDelta:  1,
 		},
 		{
+			name:           "bad request",
+			method:         "POST",
+			path:           "/v2/domains",
+			respStatusCode: http.StatusBadRequest,
+			wantReqDelta:   1,
+			wantErrDelta:   1,
+			wantRateDelta:  0,
+		},
+		{
 			name:           "server error request",
 			method:         "DELETE",
 			path:           "/v2/domains/example.com",
@@ -88,6 +97,31 @@ func TestMetricsRoundTripper(t *testing.T) {
 			assert.Equal(t, initReq+float64(tt.wantReqDelta), testutil.ToFloat64(metrics.DigitalOceanRequestsTotal))
 			assert.Equal(t, initErr+float64(tt.wantErrDelta), testutil.ToFloat64(metrics.DigitalOceanErrorsTotal))
 			assert.Equal(t, initRate+float64(tt.wantRateDelta), testutil.ToFloat64(metrics.DigitalOceanRateLimitsTotal))
+		})
+	}
+}
+
+func TestMetricsRoundTripperLogsErrorStatusesExceptRateLimit(t *testing.T) {
+	tests := []struct {
+		status     int
+		wantLogged bool
+	}{
+		{status: http.StatusNotFound, wantLogged: true},
+		{status: http.StatusInternalServerError, wantLogged: true},
+		{status: http.StatusTooManyRequests, wantLogged: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(http.StatusText(tt.status), func(t *testing.T) {
+			hook := captureLogs(t)
+			req := httptest.NewRequest(http.MethodGet, "http://api.digitalocean.com/v2/domains", nil)
+			rt := &metricsRoundTripper{base: &mockRoundTripper{resp: &http.Response{StatusCode: tt.status}}}
+
+			_, err := rt.RoundTrip(req)
+			require.NoError(t, err)
+
+			entries := logEntries(hook, "DigitalOcean API returned error")
+			assert.Equal(t, tt.wantLogged, len(entries) > 0)
 		})
 	}
 }
