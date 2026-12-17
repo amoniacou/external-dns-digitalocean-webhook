@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.0.0](https://github.com/amoniacou/external-dns-digitalocean-webhook/compare/v1.0.4...v2.0.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* the default ports are swapped. To keep the old ones, set --port=8080 --health-port=8888 (or WEBHOOK_PORT=8080 and HEALTH_PORT=8888); otherwise point probes and Prometheus at port 8080 and drop a webhook-provider-url of http://localhost:8080.
+
+### Bug Fixes
+
+* keep the default when an integer environment variable is not a number ([9d8d07f](https://github.com/amoniacou/external-dns-digitalocean-webhook/commit/9d8d07fcb08d43105e560ffc972354e3d19cb2f9))
+* **server:** wait for both servers to shut down before Start returns ([9d8d07f](https://github.com/amoniacou/external-dns-digitalocean-webhook/commit/9d8d07fcb08d43105e560ffc972354e3d19cb2f9))
+* use the external-dns default ports for the webhook and health listeners ([9d8d07f](https://github.com/amoniacou/external-dns-digitalocean-webhook/commit/9d8d07fcb08d43105e560ffc972354e3d19cb2f9))
+
 ## [1.0.4](https://github.com/amoniacou/external-dns-digitalocean-webhook/compare/v1.0.3...v1.0.4) (2026-10-02)
 
 
