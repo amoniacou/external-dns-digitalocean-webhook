@@ -36,9 +36,9 @@ type Config struct {
 func DefaultConfig() *Config {
 	return &Config{
 		Host:         "127.0.0.1",
-		Port:         8080,
+		Port:         8888,
 		HealthHost:   "0.0.0.0",
-		HealthPort:   8888,
+		HealthPort:   8080,
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 30 * time.Second,
 	}
@@ -115,7 +115,9 @@ func (s *Server) Start(ctx context.Context) error {
 	serveCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
+	shutdownDone := make(chan struct{})
 	go func() {
+		defer close(shutdownDone)
 		<-serveCtx.Done()
 		log.Info("Shutting down servers...")
 		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -148,6 +150,7 @@ func (s *Server) Start(ctx context.Context) error {
 		}
 	}
 
+	<-shutdownDone
 	return firstErr
 }
 

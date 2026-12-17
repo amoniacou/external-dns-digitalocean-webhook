@@ -27,9 +27,9 @@ A webhook provider for [ExternalDNS](https://github.com/kubernetes-sigs/external
 | `LOG_LEVEL` | No | `info` | Log level (`debug`, `info`, `warn`, or `error`) |
 | `LOG_FORMAT` | No | `text` | Log format (`text` or `json`) |
 | `WEBHOOK_HOST` | No | `127.0.0.1` | Webhook API listener host |
-| `WEBHOOK_PORT` | No | `8080` | Webhook API listener port |
+| `WEBHOOK_PORT` | No | `8888` | Webhook API listener port |
 | `HEALTH_HOST` | No | `0.0.0.0` | Health and metrics listener host |
-| `HEALTH_PORT` | No | `8888` | Health and metrics listener port |
+| `HEALTH_PORT` | No | `8080` | Health and metrics listener port |
 
 ### Command Line Flags
 
@@ -37,9 +37,9 @@ A webhook provider for [ExternalDNS](https://github.com/kubernetes-sigs/external
 --log-level      Log level (debug, info, warn, error) [default: info]
 --log-format     Log format (text, json) [default: text]
 --host           Webhook API server host [default: 127.0.0.1]
---port           Webhook API server port [default: 8080]
+--port           Webhook API server port [default: 8888]
 --health-host    Health and metrics server host [default: 0.0.0.0]
---health-port    Health and metrics server port [default: 8888]
+--health-port    Health and metrics server port [default: 8080]
 --dry-run        Enable dry-run mode
 --retry-max      Maximum HTTP retries [default: 3]
 --retry-wait-max Maximum wait between retries [default: 30s]
@@ -48,8 +48,8 @@ A webhook provider for [ExternalDNS](https://github.com/kubernetes-sigs/external
 Command-line flags take precedence over their corresponding environment
 variables. The server exposes two separate listeners:
 
-- **Webhook API** (`/`, `/records`, `/adjustendpoints`) — bound to `127.0.0.1:8080` by default. These endpoints are consumed only by ExternalDNS and should not be reachable from outside the pod.
-- **Health & metrics** (`/healthz`, `/metrics`) — bound to `0.0.0.0:8888` by default, so probes and Prometheus can reach them without exposing the webhook API.
+- **Webhook API** (`/`, `/records`, `/adjustendpoints`) — bound to `127.0.0.1:8888` by default. These endpoints are consumed only by ExternalDNS and should not be reachable from outside the pod.
+- **Health & metrics** (`/healthz`, `/metrics`) — bound to `0.0.0.0:8080` by default, so probes and Prometheus can reach them without exposing the webhook API.
 
 ## Deployment
 
@@ -77,9 +77,9 @@ provider:
       - name: DO_HTTP_RETRY_MAX
         value: "5"
     args:
-      - --port=8080
+      - --port=8888
       - --host=localhost
-      - --health-port=8888
+      - --health-port=8080
       - --health-host=0.0.0.0
       - --log-level=info
     securityContext:
@@ -94,13 +94,13 @@ provider:
     livenessProbe:
       httpGet:
         path: /healthz
-        port: 8888
+        port: 8080
       initialDelaySeconds: 10
       periodSeconds: 10
     readinessProbe:
       httpGet:
         path: /healthz
-        port: 8888
+        port: 8080
       initialDelaySeconds: 5
       periodSeconds: 5
 
@@ -109,7 +109,7 @@ registry: txt
 txtOwnerId: my-cluster
 
 extraArgs:
-  webhook-provider-url: http://localhost:8080
+  webhook-provider-url: http://localhost:8888
 
 domainFilters:
   - example.com
@@ -120,9 +120,9 @@ sources:
 ```
 
 > **Note:** ExternalDNS reaches the webhook API over
-> `http://localhost:8080` in the same pod. Health checks and metrics use the
-> separate `0.0.0.0:8888` listener. Probes and Prometheus must therefore target
-> port `8888`, not the webhook API port.
+> `http://localhost:8888` in the same pod. Health checks and metrics use the
+> separate `0.0.0.0:8080` listener. Probes and Prometheus must therefore target
+> port `8080`, not the webhook API port.
 
 Install the chart:
 
@@ -153,7 +153,7 @@ spec:
             - --source=ingress
             - --source=crd
             - --provider=webhook
-            - --webhook-provider-url=http://localhost:8080
+            - --webhook-provider-url=http://localhost:8888
             - --policy=sync
             - --registry=txt
             - --txt-owner-id=my-cluster
@@ -172,9 +172,9 @@ spec:
               drop:
                 - ALL
           args:
-            - --port=8080
+            - --port=8888
             - --host=localhost
-            - --health-port=8888
+            - --health-port=8080
             - --health-host=0.0.0.0
             - --log-level=info
             - --retry-max=5
@@ -188,9 +188,9 @@ spec:
             - name: DO_DOMAIN_FILTER
               value: "example.com,example.org"
           ports:
-            - containerPort: 8080
-              name: http-webhook
             - containerPort: 8888
+              name: http-webhook
+            - containerPort: 8080
               name: http-health
           livenessProbe:
             httpGet:
@@ -244,7 +244,7 @@ DO_TOKEN=your-token make run
 
 ## Metrics
 
-The webhook exposes Prometheus metrics at `http://localhost:8888/metrics` by default (the health and metrics listener, separate from the webhook API). These metrics help track interactions with the DigitalOcean API and monitor rate limits.
+The webhook exposes Prometheus metrics at `http://localhost:8080/metrics` by default (the health and metrics listener, separate from the webhook API). These metrics help track interactions with the DigitalOcean API and monitor rate limits.
 
 | Metric | Description | Labels |
 |--------|-------------|--------|

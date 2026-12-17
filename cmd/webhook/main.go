@@ -5,6 +5,7 @@ import (
 	"flag"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -39,9 +40,9 @@ func parseOptions(args []string) (*options, error) {
 	fs.StringVar(&o.logLevel, "log-level", getEnvOrDefault("LOG_LEVEL", "info"), "Log level (debug, info, warn, error)")
 	fs.StringVar(&o.logFormat, "log-format", getEnvOrDefault("LOG_FORMAT", "text"), "Log format (text, json)")
 	fs.StringVar(&o.host, "host", getEnvOrDefault("WEBHOOK_HOST", "127.0.0.1"), "Webhook API server host")
-	fs.IntVar(&o.port, "port", getEnvOrDefaultInt("WEBHOOK_PORT", 8080), "Webhook API server port")
+	fs.IntVar(&o.port, "port", getEnvOrDefaultInt("WEBHOOK_PORT", 8888), "Webhook API server port")
 	fs.StringVar(&o.healthHost, "health-host", getEnvOrDefault("HEALTH_HOST", "0.0.0.0"), "Health and metrics server host")
-	fs.IntVar(&o.healthPort, "health-port", getEnvOrDefaultInt("HEALTH_PORT", 8888), "Health and metrics server port")
+	fs.IntVar(&o.healthPort, "health-port", getEnvOrDefaultInt("HEALTH_PORT", 8080), "Health and metrics server port")
 	fs.BoolVar(&o.dryRun, "dry-run", getEnvOrDefaultBool("DO_DRY_RUN", false), "Dry run mode")
 	fs.IntVar(&o.retryMax, "retry-max", getEnvOrDefaultInt("DO_HTTP_RETRY_MAX", 3), "Maximum HTTP retries")
 	fs.DurationVar(&o.retryWaitMax, "retry-wait-max", getEnvOrDefaultDuration("DO_HTTP_RETRY_WAIT_MAX", 30*time.Second), "Maximum wait between retries")
@@ -145,8 +146,7 @@ func getEnvOrDefault(key, defaultValue string) string {
 
 func getEnvOrDefaultInt(key string, defaultValue int) int {
 	if v := os.Getenv(key); v != "" {
-		var i int
-		if _, err := parseIntFromString(v, &i); err == nil {
+		if i, err := strconv.Atoi(v); err == nil {
 			return i
 		}
 	}
@@ -167,16 +167,4 @@ func getEnvOrDefaultDuration(key string, defaultValue time.Duration) time.Durati
 		}
 	}
 	return defaultValue
-}
-
-func parseIntFromString(s string, i *int) (int, error) {
-	n := 0
-	for _, c := range s {
-		if c < '0' || c > '9' {
-			return 0, nil
-		}
-		n = n*10 + int(c-'0')
-	}
-	*i = n
-	return n, nil
 }
