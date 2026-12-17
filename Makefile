@@ -1,4 +1,4 @@
-.PHONY: build test lint lint-fix clean docker-build run release snapshot help
+.PHONY: build test mutation mutation-report lint lint-fix deps clean docker-build run release snapshot help
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo "none")
@@ -9,13 +9,39 @@ LDFLAGS := -s -w \
 	-X main.commit=$(COMMIT) \
 	-X main.date=$(DATE)
 
+GOOZE = go run gooze.dev/pkg/gooze@v1.9.0
+PKG ?= ./...
+BASE ?= HEAD
+MUTATION_WORKERS ?= 8
+MUTATION_MEMORY ?= 1024
+MUTATION_TIMEOUT ?= 60
+MUTATION_SCOPE = $(if $(CHANGED),./...,$(PKG))
+MUTATION_ID = $(if $(CHANGED),changed,$(subst /,-,$(subst ...,all,$(patsubst ./%,%,$(PKG)))))
+MUTATION_OUT = logs/mutation/$(MUTATION_ID)
+MUTATION_RUN = $(HOME)/.cache/external-dns-digitalocean-webhook-mutation/$(MUTATION_ID)
+
 ## build: Build the binary
 build:
 	go build -ldflags="$(LDFLAGS)" -o bin/webhook ./cmd/webhook
 
 ## test: Run tests
 test:
-	go test -v -race -cover ./...
+	go test -v -race -cover $(PKG)
+
+mutation:
+	rm -rf $(MUTATION_RUN)
+	mkdir -m 700 -p $(MUTATION_RUN) $(MUTATION_OUT)
+	trap 'rm -rf $(MUTATION_RUN)' EXIT; \
+	TMPDIR=$(MUTATION_RUN) $(GOOZE) run $(MUTATION_SCOPE) $(if $(CHANGED),--diff $(BASE)) $(if $(NOCACHE),--no-cache) \
+		-p $(MUTATION_WORKERS) --mutation-timeout $(MUTATION_TIMEOUT) --mutation-memory $(MUTATION_MEMORY) \
+		-o $(MUTATION_OUT)/reports --log-output $(MUTATION_OUT)/run.log; \
+	status=$$?; \
+	$(MAKE) --no-print-directory mutation-report; \
+	exit $$status
+
+mutation-report:
+	$(GOOZE) report view -o $(MUTATION_OUT)/reports --by-line $(MUTATION_SCOPE) > $(MUTATION_OUT)/report.txt
+	@echo "Mutation report: $(MUTATION_OUT)/report.txt"
 
 ## lint: Run linter
 lint:
@@ -24,6 +50,10 @@ lint:
 ## lint-fix: Run linter and fix issues
 lint-fix:
 	golangci-lint run --fix
+
+deps:
+	go get $$(go mod edit -json | jq -r '.Require[] | select(.Indirect | not) | .Path + "@latest"')
+	go mod tidy
 
 ## clean: Remove build artifacts
 clean:

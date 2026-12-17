@@ -1,0 +1,7 @@
+bin/
+dist/
+logs/
+.gooze.log
+.gooze-reports/
+report.xml
+external-dns.logs
